@@ -1,10 +1,10 @@
 # 从“能跑”，到“能稳住” · G1 × MuJoCo 运动质量
 
-面向人形机器人具身运动的作品集 Demo：**在冻结的上游 Unitree G1 强化学习运动策略上，加入位置／航向参考与停止保持外环，用真实 MuJoCo 遥测展示从“能重复运行”到“能稳住”的迭代。**
+面向人形机器人具身运动的开源运动控制项目：**在冻结的上游 Unitree G1 强化学习运动策略上，加入位置／航向参考与停止保持外环，用真实 MuJoCo 遥测展示从“能重复运行”到“能稳住”的迭代。**
 
-[![Demo preview](docs/preview.png)](https://sinopalamedes.github.io/04-g1-mujoco-showcase/)
+[![交互预览](docs/preview.png)](https://sinopalamedes.github.io/g1-mujoco-control/)
 
-**在线交互演示：** <https://sinopalamedes.github.io/04-g1-mujoco-showcase/>
+**在线交互回放：** <https://sinopalamedes.github.io/g1-mujoco-control/>
 
 打开即可播放、暂停、拖动时间轴、跳转三个阶段，查看 G1 步态画面、12-DOF 关节力矩、速度／误差／姿态曲线、足端法向力，以及停止请求后的保持验证。
 
@@ -17,11 +17,11 @@
 - 在 `baseline-v1-r3` 软件基线中发现零指令 30 秒约 0.726 m 平面漂移、16.2° 航向漂移后，进入 r4 运动质量迭代；
 - r4 的 `motion_control.py` 不改策略与 PD，增加位置／航向参考、速度限幅、减速斜坡和停止保持外环。
 
-本 Demo 回放 r4 的一次 **0.2 m/s 前进＋15 s 停止请求** run：真实遥测与真实 qpos 状态；机器人画面用同一 G1 MJCF 离线重渲染。
+本仓库回放 r4 的一次 **0.2 m/s 前进＋15 s 停止请求** run：真实遥测与真实 qpos 状态；机器人画面用同一 G1 MJCF 离线重渲染。
 
-> **演示形态说明**：受 300 MB 附件限制，本 Demo 不携带 MuJoCo 运行时、模型权重与 `.venv`，也不是实时仿真；页面运行的是**真实遥测的离线交互回放**。`frames/` 是由记录 qpos 重渲染的 151 帧（每 0.2 s 一帧），不是原始实时视频或手工动画。源码与测试在 `source/`。
+> **仓库形态说明**：MuJoCo 运行时、模型权重与 `.venv` 不直接纳入版本库；页面运行的是**真实遥测的离线交互回放**。`frames/` 是由记录 qpos 重渲染的 151 帧（每 0.2 s 一帧），不是原始实时视频或手工动画。源码与测试在 `source/`。
 
-## Demo 里有什么
+## 交互回放能做什么
 
 - 三阶段跳转：步态跟踪（0–15 s）→ 受控减速（15–17 s）→ 稳定保持（19.3 s 首次通过）；
 - 真实遥测重渲染画面：151 帧、960×540、每 0.2 s 一帧；
@@ -52,14 +52,14 @@ r4 三次 `motion-quality/v1` 迭代均通过：
 
 **边界与代价**：该 run 中无跌倒、扭矩限幅 0 次；但控制计算仍有 6 次 `compute_overruns`，单次最大约 91.6 ms，不能称为硬实时。r4 完整冻结自动验收尚未最终收口；目前页面是 r4 迭代的实测证据，不能外推为所有工况通过。
 
-## 作品描述（可用于投递）
+## 项目概述
 
 > 项目 04：基于 Unitree G1 与 MuJoCo 的人形机器人运动控制与仿真平台。复用上游强化学习策略，完成 47 维本体观测到 12 维腿部动作的闭环部署，实现 500 Hz 物理步进与 PD 力矩控制，并构建无界面运行、自动验收、保护恢复和浏览器观测。r3 软件基线发现零指令漂移问题后，r4 在冻结策略之上引入位置／航向反馈、速度限幅、减速斜坡和停止保持；在平地 30 秒固定初态下，位置误差峰值 7.93 cm、横向误差峰值 6.69 cm、航向误差峰值 1.24°，并在 15 s 停止请求后于 19.3 s 首次满足连续 3 秒保持窗口。后续将向多工况稳定运动、Nav2 任务与规划层接入和实机部署迁移推进。当前成果为仿真验证，策略并非本项目从零训练。
 
 ## 仓库结构
 
 ```text
-docs/                       # GitHub Pages 交互 Demo（离线直接打开 docs/index.html 也可）
+docs/                       # GitHub Pages 交互回放（离线直接打开 docs/index.html 也可）
   index.html
   assets/app.css
   assets/app.js
@@ -101,4 +101,3 @@ README.md
 ## 上游与归属
 
 模型与强化学习策略来自 [Unitree RL Gym](https://github.com/unitreerobotics/unitree_rl_gym)；仿真依赖 [MuJoCo](https://github.com/google-deepmind/mujoco)。后续导航方向参考 [Nav2](https://github.com/ros-navigation/navigation2)。上游代码、模型与资产遵循其原始许可；本项目 04 的 G1 策略与项目 05 的 HALO 生成器/跟踪器权重不可互换。
-
