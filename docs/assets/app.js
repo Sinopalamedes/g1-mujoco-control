@@ -15,12 +15,16 @@
 
   const state = {
     t: startT,
-    playing: params.get("play") !== "0" && !prefersReduced,
+    playing: false,
     speed: [1, 2, 4, 8].includes(Number(params.get("speed"))) ? Number(params.get("speed")) : 2,
     lastTs: null,
     frameIdx: -1,
     toastTimer: 0,
+    preloadDone: false,
+    userInteracted: false,
   };
+  const autoStart = params.get("play") !== "0" && !prefersReduced;
+  const loadedFrames = new Array(DATA.frameIndices.length).fill(null);
   const el = { speed: $("chartSpeed"), error: $("chartError"), tilt: $("chartTilt"), timeline: $("timeline"), img: $("frameImg") };
   const torqueNames = ["左髋俯仰", "左髋横滚", "左髋偏航", "左膝", "左踝俯仰", "左踝横滚", "右髋俯仰", "右髋横滚", "右髋偏航", "右膝", "右踝俯仰", "右踝横滚"];
   $("torqueGrid").innerHTML = torqueNames.map((name, i) => `<div class="torque-cell"><span>${name}</span><b id="torqueVal${i}">0.0</b><div class="torque-track"><i id="torqueBar${i}"></i></div></div>`).join("");
@@ -71,9 +75,9 @@
     if (s.i0 <= fi[0]) lo = 0;
     else if (s.i0 >= fi[hi]) lo = hi;
     else while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fi[mid] <= s.i0) lo = mid; else hi = mid; }
-    if (lo !== state.frameIdx) {
+    if (loadedFrames[lo] && lo !== state.frameIdx) {
       state.frameIdx = lo;
-      el.img.src = `frames/${String(lo).padStart(5, "0")}.jpg`;
+      el.img.src = loadedFrames[lo].src;
     }
     $("frameCounter").textContent = `FRAME ${String(lo + 1).padStart(3, "0")} / ${fi.length}`;
     $("frameTime").textContent = `T+${fmt(state.t, 1)} s`;
@@ -173,9 +177,9 @@
   }
 
   function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); window.clearTimeout(state.toastTimer); state.toastTimer = window.setTimeout(() => t.classList.remove("show"), 2200); }
-  function setTime(t) { state.t = clamp(t, startT, endT); render(); }
-  function togglePlay() { if (state.t >= endT - 0.001) state.t = startT; state.playing = !state.playing; state.lastTs = null; render(); }
-  function restart() { state.t = startT; state.playing = true; state.lastTs = null; render(); }
+  function setTime(t) { state.userInteracted = true; state.t = clamp(t, startT, endT); render(); }
+  function togglePlay() { state.userInteracted = true; if (state.t >= endT - 0.001) state.t = startT; state.playing = !state.playing; state.lastTs = null; render(); }
+  function restart() { state.userInteracted = true; state.t = startT; state.playing = true; state.lastTs = null; render(); }
 
   // Static summary values.
   $("metricPos").textContent = fmt(DATA.metrics.positionMaxCm, 2);
@@ -192,6 +196,7 @@
   $("speedBtn").textContent = `${state.speed}×`;
 
   document.querySelectorAll(".stage-btn").forEach((btn) => btn.addEventListener("click", () => {
+    state.userInteracted = true;
     state.t = DATA.phases[Number(btn.dataset.phase)].t0;
     state.playing = true; state.lastTs = null; render();
   }));
@@ -208,6 +213,32 @@
   window.addEventListener("resize", () => { window.clearTimeout(window.__resize); window.__resize = window.setTimeout(render, 120); });
   document.addEventListener("visibilitychange", () => { state.lastTs = null; });
 
+  function preloadFrames() {
+    return new Promise((resolve) => {
+      const total = DATA.frameIndices.length;
+      let next = 0, active = 0, settled = 0;
+      function launch() {
+        while (active < 8 && next < total) {
+          const idx = next++;
+          active++;
+          const im = new Image();
+          im.decoding = "async";
+          im.onload = () => { loadedFrames[idx] = im; completeOne(); };
+          im.onerror = () => { loadedFrames[idx] = null; completeOne(); };
+          im.src = `frames/${String(idx).padStart(5, "0")}.jpg`;
+        }
+      }
+      function completeOne() {
+        active--;
+        settled++;
+        $("frameLoadCount").textContent = `${settled} / ${total}`;
+        if (settled === total) resolve();
+        else launch();
+      }
+      launch();
+    });
+  }
+
   function frame(ts) {
     if (state.lastTs === null) state.lastTs = ts;
     const dt = Math.min(0.1, Math.max(0, (ts - state.lastTs) / 1000)); state.lastTs = ts;
@@ -222,6 +253,13 @@
   const initialT = Number(params.get("t"));
   if (params.has("t") && Number.isFinite(initialT)) state.t = clamp(initialT, startT, endT);
   render();
+  preloadFrames().then(() => {
+    state.preloadDone = true;
+    $("frameLoading").hidden = true;
+    if (!state.userInteracted) state.playing = autoStart;
+    state.lastTs = null;
+    render();
+  });
   window.requestAnimationFrame(frame);
   window.__G1_DEMO__ = { state, setTime, togglePlay, phases, sampleAt: () => sampleAt(state.t) };
 })();

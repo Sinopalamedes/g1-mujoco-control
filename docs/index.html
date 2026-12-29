@@ -123,6 +123,10 @@
           </header>
           <div class="camera-frame">
             <img id="frameImg" alt="由真实 G1 遥测状态在 MuJoCo 中重渲染的机器人步态画面" draggable="false">
+            <div class="frame-loading" id="frameLoading">
+              <span>正在预载真实遥测画面…</span>
+              <b id="frameLoadCount">0 / 151</b>
+            </div>
             <div class="camera-topline">
               <span class="rec"><i></i> TELEMETRY RENDER</span>
               <span id="cameraNote">Unitree G1 · 同一 MJCF · 真实 qpos</span>
