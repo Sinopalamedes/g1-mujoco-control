@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0d12">
+  <meta name="description" content="Unitree G1 在 MuJoCo 中的运动策略部署、位置反馈与停止保持交互遥测演示。">
+  <title>从“能跑”，到“能稳住” · G1 × MuJoCo 运动质量</title>
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div>
+  <div class="ambient ambient-b"></div>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="返回顶部">
+      <span class="brand-mark">M</span>
+      <span class="brand-copy">
+        <strong>MOTION CONTROL LAB</strong>
+        <small>PORTFOLIO · 2026</small>
+      </span>
+    </a>
+    <div class="topbar-meta">
+      <span class="live-pip"></span>
+      <span>真实遥测重渲染</span>
+      <i></i>
+      <span>MuJoCo 3.2.3</span>
+      <span class="chip-outline">离线可用</span>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="kicker"><span>PROJECT 04</span> · HUMANOID LOCOMOTION / MUJOCO</p>
+        <h1>从“能跑”，<span>到“能稳住”。</span></h1>
+        <p class="lede">
+          不是重新训练策略，而是在冻结的上游 G1 强化学习运动策略之上，加入位置／航向参考、速度限幅与减速保持外环。
+          用真实遥测回放 30 秒前进、15 秒停止请求与 19.3 秒首次保持验证。
+        </p>
+        <div class="hero-tags">
+          <span>Unitree G1</span><span>MuJoCo 3.2.3</span><span>PyTorch 2.5.1 CPU</span><span>47 obs → 12 actions</span><span>Nav2 · 下一阶段</span>
+        </div>
+      </div>
+      <aside class="run-card" aria-label="实验状态">
+        <div class="run-card-glow"></div>
+        <p class="micro-label">RUN STATUS</p>
+        <p class="run-status"><span class="status-tick">✓</span> MOTION QUALITY PASSED</p>
+        <dl>
+          <div><dt>工况</dt><dd>0.2 m/s · 30 s · stop</dd></div>
+          <div><dt>停止请求</dt><dd>15.0 s</dd></div>
+          <div><dt>首次保持通过</dt><dd class="good">19.3 s</dd></div>
+          <div><dt>停止保持核验</dt><dd class="good">PASSED</dd></div>
+        </dl>
+      </aside>
+    </section>
+
+    <section class="stage-rail" aria-label="运动阶段，点击跳转">
+      <button class="stage-btn" data-phase="0" type="button" style="--stage-color:#8fa9ff">
+        <span class="step-num">01</span>
+        <span><strong>步态跟踪</strong><small>0–15 s · 0.2 m/s 前进</small></span>
+      </button>
+      <button class="stage-btn" data-phase="1" type="button" style="--stage-color:#f4c866">
+        <span class="step-num">02</span>
+        <span><strong>受控减速</strong><small>15–17 s · 速度斜坡回零</small></span>
+      </button>
+      <button class="stage-btn" data-phase="2" type="button" style="--stage-color:#4fe0ae">
+        <span class="step-num">03</span>
+        <span><strong>稳定保持</strong><small>19.3 s 起 · 3 秒窗口通过</small></span>
+      </button>
+    </section>
+
+    <section class="metrics" aria-label="运动质量指标">
+      <article class="metric-card">
+        <div class="metric-head"><span>位置误差峰值</span><em>cm</em></div>
+        <div class="metric-value"><strong id="metricPos">–</strong><span class="delta good">≤ 15 cm</span></div>
+        <div class="metric-track"><span id="barPos"></span></div>
+        <p>相对外环参考位置的最大误差，门槛以内</p>
+      </article>
+      <article class="metric-card">
+        <div class="metric-head"><span>横向误差峰值</span><em>cm</em></div>
+        <div class="metric-value"><strong id="metricLat">–</strong><span class="delta good">≤ 20 cm</span></div>
+        <div class="metric-track"><span id="barLat"></span></div>
+        <p>相对参考线的最大侧向偏离，门槛以内</p>
+      </article>
+      <article class="metric-card">
+        <div class="metric-head"><span>航向误差峰值</span><em>deg</em></div>
+        <div class="metric-value"><strong id="metricYaw">–</strong><span class="delta good">≤ 5°</span></div>
+        <div class="metric-track"><span id="barYaw"></span></div>
+        <p>初始朝向坐标系内的最大航向偏差</p>
+      </article>
+      <article class="metric-card">
+        <div class="metric-head"><span>稳态平均速度误差</span><em>m/s</em></div>
+        <div class="metric-value"><strong id="metricVel">–</strong><span class="delta good">≤ 0.05</span></div>
+        <div class="metric-track"><span id="barVel"></span></div>
+        <p>稳态窗口内实际速度与参考速度的平均误差</p>
+      </article>
+    </section>
+
+    <section class="panel playback-panel" aria-label="回放时间轴">
+      <button class="icon-btn play-btn" id="playBtn" type="button" aria-label="播放或暂停">
+        <span id="playIcon">▶</span>
+      </button>
+      <button class="icon-btn" id="restartBtn" type="button" aria-label="从头播放" title="从头播放">↺</button>
+      <div class="timeline-wrap">
+        <div class="timeline-labels"><span id="timeCurrent">00.0 s</span><span id="timeTotal">/ 30.0 s</span></div>
+        <input id="timeline" type="range" min="0" max="1000" value="0" step="1" aria-label="回放进度">
+      </div>
+      <button class="speed-btn" id="speedBtn" type="button" aria-label="切换回放速度" title="切换回放速度">2×</button>
+    </section>
+
+    <section class="workspace">
+      <div class="visual-col">
+        <article class="panel camera-panel">
+          <header class="panel-head">
+            <div>
+              <p class="micro-label">MUJOCO TELEMETRY RENDER</p>
+              <h2>G1 步态与停止过程</h2>
+            </div>
+            <div class="panel-tools">
+              <span class="frame-chip" id="frameCounter">FRAME 000 / 151</span>
+              <span class="frame-chip dim">960×540 · 每 0.2 s 一帧</span>
+            </div>
+          </header>
+          <div class="camera-frame">
+            <img id="frameImg" alt="由真实 G1 遥测状态在 MuJoCo 中重渲染的机器人步态画面" draggable="false">
+            <div class="camera-topline">
+              <span class="rec"><i></i> TELEMETRY RENDER</span>
+              <span id="cameraNote">Unitree G1 · 同一 MJCF · 真实 qpos</span>
+            </div>
+            <div class="camera-bottomline">
+              <span class="camera-time" id="frameTime">T+00.0 s</span>
+              <span class="camera-frame-label" id="frameLabel">STEP —</span>
+            </div>
+            <div class="camera-scan"></div>
+          </div>
+          <p class="panel-footnote">
+            机器人画面由实验记录的真实 qpos 使用同一 G1 MJCF 离线重渲染，不是原始实时视频，也不是手工动画。它是真实状态的离线可视化。
+          </p>
+        </article>
+
+        <article class="panel torque-panel">
+          <header class="panel-head">
+            <div>
+              <p class="micro-label">JOINT TELEMETRY</p>
+              <h2>12-DOF 力矩遥测</h2>
+            </div>
+            <div class="panel-tools"><span class="frame-chip">command_torque_nm</span><span class="frame-chip dim">N·m · 当前采样</span></div>
+          </header>
+          <div class="torque-grid" id="torqueGrid"></div>
+        </article>
+      </div>
+
+      <aside class="side-col">
+        <article class="panel telemetry-panel">
+          <header class="panel-head">
+            <div>
+              <p class="micro-label">LIVE TELEMETRY</p>
+              <h2>运动与姿态遥测</h2>
+            </div>
+            <span class="running-chip" id="playState"><i></i> 回放中</span>
+          </header>
+
+          <div class="phase-banner">
+            <span class="phase-number" id="phaseNumber">01</span>
+            <div class="phase-copy"><strong id="phaseName">步态跟踪</strong><small id="phaseDesc">0.2 m/s 指令 · 使用上游策略前进</small></div>
+          </div>
+
+          <div class="live-primary">
+            <div class="speed-main">
+              <p class="micro-label">FORWARD SPEED · BODY FRAME</p>
+              <div><strong id="liveSpeed">0.00</strong><span>m/s</span></div>
+              <p>输入策略目标 <b id="liveTarget">0.00</b> m/s</p>
+            </div>
+            <div class="speed-ring" id="speedRing" aria-hidden="true">
+              <div><strong id="ringSpeed">0.00</strong><small>m/s</small></div>
+            </div>
+          </div>
+          <div class="live-grid">
+            <div class="live-cell"><span>横向误差</span><strong><b id="liveLat">–</b><small>cm</small></strong></div>
+            <div class="live-cell"><span>航向误差</span><strong><b id="liveYaw">–</b><small>deg</small></strong></div>
+            <div class="live-cell"><span>躯干倾角</span><strong><b id="liveTilt">–</b><small>deg</small></strong></div>
+            <div class="live-cell"><span>计算耗时</span><strong><b id="liveCompute">–</b><small>ms</small></strong></div>
+          </div>
+          <div class="pedal-row">
+            <div class="pedal">
+              <div><span>左脚法向力</span><b id="leftForceText">0 N</b></div>
+              <div class="pedal-track"><span id="leftForce"></span></div>
+            </div>
+            <div class="pedal foot-right">
+              <div><span>右脚法向力</span><b id="rightForceText">0 N</b></div>
+              <div class="pedal-track"><span id="rightForce"></span></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel charts-panel">
+          <header class="panel-head">
+            <div>
+              <p class="micro-label">SIGNAL SCOPE</p>
+              <h2>速度 · 误差 · 姿态</h2>
+            </div>
+            <div class="chart-legend">
+              <span><i class="lg actual"></i>实测</span>
+              <span><i class="lg ref"></i>目标</span>
+            </div>
+          </header>
+          <div class="chart-block">
+            <div class="chart-title"><span>前进速度</span><small>m/s</small></div>
+            <canvas id="chartSpeed" class="chart-canvas" aria-label="G1 实测前进速度与策略目标速度"></canvas>
+          </div>
+          <div class="chart-block">
+            <div class="chart-title"><span>横向误差</span><small>cm</small></div>
+            <canvas id="chartError" class="chart-canvas" aria-label="相对参考的横向误差"></canvas>
+          </div>
+          <div class="chart-block">
+            <div class="chart-title"><span>躯干倾角</span><small>deg</small></div>
+            <canvas id="chartTilt" class="chart-canvas" aria-label="G1 躯干倾角曲线"></canvas>
+          </div>
+        </article>
+      </aside>
+    </section>
+
+    <section class="compare-grid">
+      <article class="panel">
+        <header class="panel-head">
+          <div>
+            <p class="micro-label">R4 ITERATION · MOTION-QUALITY/V1</p>
+            <h2>三次运动质量迭代均通过</h2>
+          </div>
+          <span class="proof-chip">平地 · 30 s · 固定初态</span>
+        </header>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>工况</th><th>位置误差峰值</th><th>横向误差峰值</th><th>航向误差峰值</th><th>判定</th></tr></thead>
+            <tbody>
+              <tr><td>零指令 30 s</td><td>7.43 cm</td><td>6.69 cm</td><td>0.84°</td><td class="good">PASS</td></tr>
+              <tr><td>0.2 m/s 前进</td><td>5.87 cm</td><td>5.85 cm</td><td>1.24°</td><td class="good">PASS</td></tr>
+              <tr><td>0.2 m/s 前进 + 15 s 停止</td><td>7.93 cm</td><td>6.69 cm</td><td>1.24°</td><td class="good">PASS</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="outcome-note" style="padding-top:12px">
+          本页回放第三行：0.2 m/s 前进、15 s 请求停止、19.3 s 首次满足连续 3 秒保持窗口。数据来自各 run 的 <code>motion_quality</code> 字段；不同工况分别验收。
+        </p>
+      </article>
+
+      <article class="panel insight-panel">
+        <p class="micro-label">WHY IT MATTERS</p>
+        <h2>没有重训策略，<br>改的是外层参考。</h2>
+        <p>
+          r3 审查曾测得零指令 30 秒平面漂移约 0.726 m。r4 的 <code>motion_control.py</code>
+          在初始朝向坐标系内加入位置／航向参考、速度限幅、减速斜坡和停止保持；上游策略、47 维观测、12 维动作与 PD 均保持。
+        </p>
+        <div class="insight-stats">
+          <div><strong id="insightHold">4.3 s</strong><span>停止请求 → 首次保持通过</span></div>
+          <div><strong>0 / 0</strong><span>跌倒 / 扭矩限幅</span></div>
+        </div>
+        <p class="caution">
+          <b>边界说明：</b>只验证平地、固定初态与有限速度；策略是上游预训练资产。Nav2 尚未接入，真实机器人未验证；仿真保持判据不等于物理停稳。
+        </p>
+      </article>
+    </section>
+
+    <section class="strip">
+      <div class="strip-item"><span>1,500</span><small>真实遥测样本 · 50 Hz 采样</small></div>
+      <div class="strip-item"><span>151</span><small>基于真实状态的离线重渲染帧</small></div>
+      <div class="strip-item"><span>12 DOF</span><small>腿部动作 · 47 维观测</small></div>
+      <div class="strip-item"><span>0 / 0</span><small>跌倒次数 / 扭矩限幅次数</small></div>
+    </section>
+
+    <footer>
+      <div>
+        <strong>DATA SOURCE</strong>
+        <span>G1 真实运动质量遥测 · run <code id="runHash">–</code></span>
+      </div>
+      <p>
+        本页面是真实遥测的离线交互可视化，不实时运行 MuJoCo，也不执行策略。完整 r4 冻结验收尚未最终收口；Nav2 任务/定位/规划协同仍是后续目标，本页不宣称已完成导航整链。
+      </p>
+      <p class="footer-note">诚实边界：r4 的控制计算样本中仍有 6 次 compute_overruns，不能称为硬实时；本页回放的一次运行判定为 passed / stop_verified=true。</p>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="data/demo-data.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

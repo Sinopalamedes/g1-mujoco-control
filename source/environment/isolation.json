@@ -1,0 +1,16 @@
+{
+  "project": "04-nav2-mujoco",
+  "installed": true,
+  "python_venv": ".venv",
+  "ros_workspace": "runtime/ros_ws",
+  "node_dependencies": "项目内部各Node源码目录/node_modules",
+  "logs": "runtime/logs",
+  "models": "runtime/models",
+  "temporary_files": "runtime/tmp",
+  "ros_domain_id_reserved": 124,
+  "compose_project_name": "cyberleo-04-nav2-mujoco",
+  "shared_mounts": false,
+  "note": "本项目 .venv 已安装独立 MuJoCo/Torch 推理依赖并完成短时验收，ROS、容器和训练环境尚未安装。",
+  "reservation_only": "ROS_DOMAIN_ID与Compose名称仅为预留，旧脚本可能覆盖；实际运行前检查。未分配固定端口。",
+  "verified_date": "2026-11-18"
+}
